@@ -227,7 +227,7 @@ function v_gen(array $u, string $j, array $d, array $err, ?array $x): string
         $h .= fld('f_' . $f[0], $f[1] . (($f[4] ?? true) ? ' *' : ''), $d[$f[0]] ?? '', $f[2], $f[3] ?? null);
     }
 
-    $h .= '<div class="field full"><label>File proposal (DOCX, maks. 5 MB)' . ($id ? ' · kosongkan bila tidak diganti' : ' *') . '</label>'
+    $h .= '<div class="field full"><label>File proposal (DOCX, maks. ' . MAKS_MB . ' MB)' . ($id ? ' · kosongkan bila tidak diganti' : ' *') . '</label>'
         . '<input type="file" name="f_prop" accept=".docx"' . ($id ? '' : ' required') . '></div>';
 
     return $h . '<div class="full row"><button name="go" value="draf" class="gray">Simpan draf</button><button name="go" value="ajukan">Ajukan ke Kaprodi</button></div></form></div>';

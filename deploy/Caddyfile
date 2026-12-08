@@ -1,0 +1,15 @@
+{
+	admin off
+	auto_https off
+}
+
+# Hanya isi folder public yang dapat diminta dari luar
+:{$PORT:80} {
+	root * /app/public
+	header {
+		-Server
+		?X-Content-Type-Options nosniff
+	}
+	encode zstd gzip
+	php_server
+}

@@ -13,8 +13,16 @@ set_exception_handler(function (Throwable $e): void {
     echo 'Terjadi kesalahan pada server.';
 });
 
+// --- Konstanta Sistem & Alur Kerja ---
+require __DIR__ . '/dokumen.php';
+require __DIR__ . '/online.php';
+
+const STORAGE = __DIR__ . '/../storage';
+const SLA_HARI = 5;
+const DEMO_PASS = 'Demo#2026';
+
 // Cookie sesi (ASVS V3.3): HttpOnly + SameSite; saat HTTPS juga Secure dan berawalan __Host-
-define('HTTPS', !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
+define('HTTPS', pakai_https());
 ini_set('session.use_strict_mode', '1');
 if (HTTPS) {
     session_name('__Host-PPM');
@@ -25,14 +33,10 @@ session_set_cookie_params([
     'httponly' => true,
     'samesite' => 'Lax',
 ]);
+if (ONLINE) {
+    session_set_save_handler(new SesiDb(), true); // disk Vercel tidak permanen
+}
 session_start();
-
-// --- Konstanta Sistem & Alur Kerja ---
-require __DIR__ . '/dokumen.php';
-
-const STORAGE = __DIR__ . '/../storage';
-const SLA_HARI = 5;
-const DEMO_PASS = 'Demo#2026';
 
 const STATUS = [
     'DRAFT'       => 'Draf (belum diajukan)',
@@ -136,6 +140,11 @@ function db(): PDO
 
     @mkdir(STORAGE . '/uploads', 0775, true);
     @mkdir(STORAGE . '/tmp', 0775, true);
+
+    // Online: tabel sudah dibuat lewat src/sql/postgres.sql
+    if (ONLINE) {
+        return $p = db_online();
+    }
 
     $new = !is_file(STORAGE . '/ppm.sqlite');
     $p = new PDO('sqlite:' . STORAGE . '/ppm.sqlite', null, null, [
@@ -353,7 +362,7 @@ function berkas_proposal(int $pid): string
         throw new Exception('Unggah file proposal DOCX.');
     }
 
-    return STORAGE . "/uploads/$n";
+    return path_file("uploads/$n");
 }
 
 function has(int $pid, string $tipe): bool
@@ -417,6 +426,9 @@ function bersihkan_tmp(): void
             @unlink($f);
         }
     }
+    if (ONLINE) {
+        db()->prepare("DELETE FROM isi_berkas WHERE kunci LIKE 'tmp/%' AND waktu<?")->execute([time() - 86400]);
+    }
 }
 
 function throttle(string $k, int $max, int $win): bool
@@ -444,8 +456,8 @@ function check_upload(string $f, array $allow = ['pdf', 'docx']): array
     if ($x['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($x['tmp_name'])) {
         return ['Unggahan gagal (cek batas ukuran upload PHP).', ''];
     }
-    if ($x['size'] > 5 * 1048576) {
-        return ['Ukuran file maksimal 5 MB.', ''];
+    if ($x['size'] > MAKS_MB * 1048576) {
+        return ['Ukuran file maksimal ' . MAKS_MB . ' MB.', ''];
     }
 
     $ext = strtolower(pathinfo($x['name'], PATHINFO_EXTENSION));
@@ -482,6 +494,7 @@ function reg(int $pid, string $tipe, string $src, string $asli, string $ext, boo
     if (!($up ? move_uploaded_file($src, $dst) : rename($src, $dst))) {
         throw new Exception('Gagal menyimpan file.');
     }
+    simpan_online("uploads/$n");
 
     $v = db()->prepare('SELECT COALESCE(MAX(versi),0)+1 FROM berkas WHERE proposal_id=? AND tipe=?');
     $v->execute([$pid, $tipe]);
@@ -605,9 +618,10 @@ function create_p(array $u, string $j, array $c, ?array $isi): int
     }
 
     try {
-        db()->prepare(
-            'INSERT INTO proposal(jenis,judul,pemohon_id,prodi_id,tema_id,lama_minggu,biaya,dasar_id,isi) VALUES(?,?,?,?,?,?,?,?,?)'
-        )->execute([
+        $s = db()->prepare(
+            'INSERT INTO proposal(jenis,judul,pemohon_id,prodi_id,tema_id,lama_minggu,biaya,dasar_id,isi) VALUES(?,?,?,?,?,?,?,?,?) RETURNING id'
+        );
+        $s->execute([
             $j,
             $c['judul'],
             $u['id'],
@@ -622,7 +636,10 @@ function create_p(array $u, string $j, array $c, ?array $isi): int
         throw new Exception('Judul yang sama sudah pernah diajukan untuk jenis ini.');
     }
 
-    return (int)db()->lastInsertId();
+    $id = (int)$s->fetchColumn();
+    $s->closeCursor();
+
+    return $id;
 }
 
 function update_p(int $id, string $j, array $c, ?array $isi): void
@@ -690,11 +707,11 @@ function go(int $id, string $a, array $u, string $note = ''): ?string
         $s = $p->prepare(
             "UPDATE proposal
              SET status=?,
-                 diajukan_at=CASE WHEN ?='DIAJUKAN' THEN datetime('now') ELSE diajukan_at END,
+                 diajukan_at=CASE WHEN ?='DIAJUKAN' THEN ? ELSE diajukan_at END,
                  nomor=COALESCE(?,nomor)
              WHERE id=? AND status=?"
         );
-        $s->execute([$to, $to, $nomor, $id, $x['status']]);
+        $s->execute([$to, $to, gmdate('Y-m-d H:i:s'), $nomor, $id, $x['status']]);
 
         if ($s->rowCount() !== 1) {
             throw new Exception('Status sudah berubah, muat ulang halaman.');

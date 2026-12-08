@@ -1,0 +1,22 @@
+# Paket (container) yang dijalankan Vercel. Untuk menjalankan di laptop tidak diperlukan.
+FROM dunglas/frankenphp:1-php8.5-alpine
+
+RUN install-php-extensions pdo_pgsql zip \
+    && apk add --no-cache poppler-utils \
+    && cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
+    && setcap cap_net_bind_service=+ep /usr/local/bin/frankenphp
+
+COPY deploy/php.ini $PHP_INI_DIR/conf.d/zz-ppm.ini
+COPY deploy/Caddyfile /etc/caddy/Caddyfile
+
+WORKDIR /app
+COPY public ./public
+COPY src ./src
+COPY ["dokumen default.docx", "./"]
+
+# Hanya folder kerja sementara yang boleh ditulis; kode tetap milik root
+RUN mkdir -p storage/uploads storage/tmp && chown -R www-data:www-data storage /data/caddy /config/caddy
+
+ENV PORT=80
+USER www-data
+CMD ["frankenphp", "run", "--config", "/etc/caddy/Caddyfile"]

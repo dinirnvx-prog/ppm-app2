@@ -76,7 +76,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $n = strtolower(trim((string)($_POST['username'] ?? '')));
 
         // Hanya percobaan GAGAL yang dihitung: per akun+alamat IP, dan per alamat IP
-        $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+        $ip = ip_klien();
         $sandi = (string)($_POST['password'] ?? '');
         $kunciAkun = 'login:' . substr($n, 0, 50) . '|' . $ip;
         $kunciIp = 'login-ip:' . $ip;
@@ -128,6 +128,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 $n = bin2hex(random_bytes(12)) . '.' . $ext;
                 move_uploaded_file($_FILES['f_prop']['tmp_name'], STORAGE . "/tmp/$n");
+                simpan_online("tmp/$n");
                 $_SESSION['pend'] = [
                     'f'    => $n,
                     'ext'  => $ext,
@@ -151,7 +152,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             [$c, $err] = validate_meta($_POST, $j, $x ? (int)$x['pemohon_id'] : (int)$u['id']);
 
-            if (!$id && (!$pend || !is_file(STORAGE . '/tmp/' . $pend['f']))) {
+            if (!$id && (!$pend || !is_file(path_file('tmp/' . $pend['f'])))) {
                 $err[] = 'Sesi unggahan habis, unggah ulang file.';
             }
 
@@ -165,7 +166,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         }
                     } else {
                         $id = create_p($u, $j, $c, null);
-                        reg($id, 'PROPOSAL', STORAGE . '/tmp/' . $pend['f'], $pend['nama'], $pend['ext']);
+                        reg($id, 'PROPOSAL', path_file('tmp/' . $pend['f']), $pend['nama'], $pend['ext']);
                         unset($_SESSION['pend']);
                     }
                 } catch (Exception $ex) {
@@ -305,7 +306,7 @@ if ($r === 'file') {
     $safeName = (string)preg_replace('/[^A-Za-z0-9._ -]/', '_', $f['nama_asli']);
     header('Content-Type: application/octet-stream');
     header('Content-Disposition: attachment; filename="' . $safeName . '"; filename*=UTF-8\'\'' . rawurlencode($f['nama_asli']));
-    readfile(STORAGE . '/uploads/' . $f['nama_simpan']);
+    readfile(path_file('uploads/' . $f['nama_simpan']));
     exit;
 }
 

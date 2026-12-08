@@ -1,0 +1,6 @@
+# Hanya yang dibutuhkan versi online yang masuk ke paket
+*
+!public
+!src
+!deploy
+!dokumen default.docx

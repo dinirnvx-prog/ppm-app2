@@ -1,0 +1,9 @@
+# data aplikasi: database (hash kata sandi) dan file unggahan pengguna
+storage/*
+!storage/.htaccess
+
+# berkas pribadi, bukan source code
+Screenshot*.png
+images.jpeg
+Materi_Presentasi_PPM_ASVS.md
+~$*

@@ -196,7 +196,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $isi = [];
 
             foreach (FIELDS[$j] as $f) {
-                $v = trim((string)($_POST['f_' . $f[0]] ?? ''));
+                if ($f[0] === 'anggota') {
+                    [$v, $errAnggota] = anggota_dari_post($_POST);
+                    $err = array_merge($err, $errAnggota);
+                } else {
+                    $v = trim((string)($_POST['f_' . $f[0]] ?? ''));
+                }
                 $isi[$f[0]] = $v;
 
                 if ($v === '' && ($f[4] ?? true)) {

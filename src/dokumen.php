@@ -34,6 +34,46 @@ function pecah_anggota(string $b): array
     return [implode(', ', $p), $nip, $bidang];
 }
 
+// Jumlah baris isian Anggota tim di formulir (tanpa JavaScript, baris tetap banyaknya; kosong diabaikan)
+const ANGGOTA_BARIS = 8;
+
+/**
+ * Gabungkan isian per-kolom (nama/NIP-NPM/bidang) dari formulir "Anggota tim" menjadi format
+ * internal "nama, NIP/NPM, bidang" satu per baris — format yang sama dipakai isi_template()
+ * lewat pecah_anggota(), dan dipakai lagi untuk mengisi ulang formulir ini saat proposal diubah.
+ */
+function anggota_dari_post(array $post): array
+{
+    $baris = [];
+    $err = [];
+
+    for ($i = 1; $i <= ANGGOTA_BARIS; $i++) {
+        $nama = trim((string)($post['an_nama_' . $i] ?? ''));
+        $nip = trim((string)($post['an_nip_' . $i] ?? ''));
+        $bidang = trim((string)($post['an_bidang_' . $i] ?? ''));
+
+        if ($nama === '' && $nip === '' && $bidang === '') {
+            continue;
+        }
+        if ($nama === '') {
+            $err[] = 'Anggota tim baris ' . $i . ': nama wajib diisi bila NIP/NPM atau bidang/kelas diisi.';
+            continue;
+        }
+        if (str_contains($nama, ',') || str_contains($nip, ',') || str_contains($bidang, ',')) {
+            $err[] = 'Anggota tim baris ' . $i . ': nama, NIP/NPM, dan bidang/kelas tidak boleh mengandung tanda koma.';
+            continue;
+        }
+        if (mb_strlen($nama) > 150 || mb_strlen($nip) > 30 || mb_strlen($bidang) > 60) {
+            $err[] = 'Anggota tim baris ' . $i . ': isian terlalu panjang.';
+            continue;
+        }
+
+        $baris[] = $nama . ', ' . $nip . ', ' . $bidang;
+    }
+
+    return [implode("\n", $baris), $err];
+}
+
 /** "nama luaran, jumlah". Jumlah = bagian setelah koma terakhir bila diawali angka. */
 function pecah_luaran(string $b): array
 {

@@ -267,22 +267,25 @@ button:hover, .btn:hover {
     grid-column: 1 / -1;
 }
 
-/* --- Anggota Tim: baris Nama / NIP-NPM / Bidang terpisah --- */
-.anggota-grid {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
+/* --- Anggota Tim: satu tabel dengan kolom Nama / NIP-NPM / Bidang terpisah --- */
+.anggota-scroll {
+    overflow-x: auto;
 }
 
-.anggota-head, .anggota-baris {
-    display: grid;
-    grid-template-columns: 2fr 1fr 1fr;
-    gap: 8px;
+.anggota-tbl {
+    min-width: 520px;
 }
 
-.anggota-head span {
-    font-size: 11px;
-    font-weight: bold;
+.anggota-tbl th, .anggota-tbl td {
+    padding: 6px;
+}
+
+.anggota-tbl input, .anggota-tbl select {
+    padding: 8px;
+}
+
+.anggota-tbl td:first-child {
+    width: 28px;
     color: var(--muted);
 }
 
@@ -469,14 +472,6 @@ pre.ex {
 
     .full {
         grid-column: auto;
-    }
-
-    .anggota-head {
-        display: none;
-    }
-
-    .anggota-baris {
-        grid-template-columns: 1fr;
     }
 }
 /* --- Logo & Foto Kampus --- */

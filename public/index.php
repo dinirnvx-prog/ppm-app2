@@ -192,72 +192,92 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 tolak(403, 'Tidak diizinkan');
             }
 
-            [$c, $err] = validate_meta($_POST, $j, $x ? (int)$x['pemohon_id'] : (int)$u['id']);
-            $isi = [];
+            // Tombol "+ Tambah anggota" / "− Kurangi anggota": hanya mengubah jumlah baris yang
+            // ditampilkan (lihat fld_anggota()). Isian lain TIDAK divalidasi maupun disimpan, supaya
+            // kolom yang belum lengkap tidak memunculkan galat saat pengguna masih menyusun formulir.
+            if (isset($_POST['an_tambah']) || isset($_POST['an_kurang'])) {
+                $isi = [];
+                foreach (FIELDS[$j] as $f) {
+                    $isi[$f[0]] = $f[0] === 'anggota' ? '' : trim((string)($_POST['f_' . $f[0]] ?? ''));
+                }
+                $c = [
+                    'judul'    => $_POST['judul'] ?? '',
+                    'tema_id'  => $_POST['tema_id'] ?? '',
+                    'lama'     => $_POST['lama'] ?? '',
+                    'biaya'    => $_POST['biaya'] ?? '',
+                    'dasar_id' => $_POST['dasar_id'] ?? '',
+                ];
+                $err = [];
+                $old = array_merge($isi, $c);
+                $r = 'gen';
+            } else {
+                [$c, $err] = validate_meta($_POST, $j, $x ? (int)$x['pemohon_id'] : (int)$u['id']);
+                $isi = [];
 
-            foreach (FIELDS[$j] as $f) {
-                if ($f[0] === 'anggota') {
-                    [$v, $errAnggota] = anggota_dari_post($_POST);
-                    $err = array_merge($err, $errAnggota);
-                } else {
-                    $v = trim((string)($_POST['f_' . $f[0]] ?? ''));
-                }
-                $isi[$f[0]] = $v;
-
-                if ($v === '' && ($f[4] ?? true)) {
-                    $err[] = $f[1] . ' wajib diisi.';
-                }
-                if (mb_strlen($v) > 5000) {
-                    $err[] = $f[1] . ' maksimal 5000 karakter.';
-                }
-                if (($f[3] ?? null) && $v !== '' && !in_array($v, $f[3], true)) {
-                    $err[] = $f[1] . ' tidak valid.';
-                }
-                if (in_array($f[0], ['jabatan', 'kelompok', 'email'], true) && mb_strlen($v) > 100) {
-                    $err[] = $f[1] . ' maksimal 100 karakter.';
-                }
-                if ($f[0] === 'email' && $v !== '' && !filter_var($v, FILTER_VALIDATE_EMAIL)) {
-                    $err[] = 'Format e-mail tidak valid.';
-                }
-                if ($f[0] === 'telp' && $v !== '' && !preg_match('/^(\+62|08)\d{8,12}$/D', $v)) {
-                    $err[] = 'Telp/HP harus diawali 08 atau +62, tanpa spasi.';
-                }
-                if (in_array($f[0], ['anggota', 'luaran'], true) && count(baris($v)) > 20) {
-                    $err[] = $f[1] . ' maksimal 20 baris.';
-                }
-            }
-
-            // File diperiksa sebelum data disimpan. Wajib untuk proposal baru, opsional saat mengubah.
-            $adaFile = ($_FILES['f_prop']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
-            if (!$id || $adaFile) {
-                [$er] = check_upload('f_prop', ['docx']);
-                if ($er) {
-                    $err[] = 'File proposal: ' . $er;
-                }
-            }
-
-            if (!$err) {
-                try {
-                    if ($id) {
-                        update_p($id, $j, $c, $isi);
+                foreach (FIELDS[$j] as $f) {
+                    if ($f[0] === 'anggota') {
+                        [$v, $errAnggota] = anggota_dari_post($_POST);
+                        $err = array_merge($err, $errAnggota);
                     } else {
-                        $id = create_p($u, $j, $c, $isi);
+                        $v = trim((string)($_POST['f_' . $f[0]] ?? ''));
                     }
-                    // Satu file keluaran: template terisi + proposal dosen. Tanpa file baru, pakai proposal sebelumnya.
-                    $sumber = $adaFile ? $_FILES['f_prop']['tmp_name'] : berkas_proposal($id);
-                    reg($id, 'PROPOSAL', isi_template(getp($id), $isi, $sumber), 'Proposal_Pengajuan_' . $id . '.docx', 'docx');
-                } catch (Exception $ex) {
-                    $err[] = $ex->getMessage();
+                    $isi[$f[0]] = $v;
+
+                    if ($v === '' && ($f[4] ?? true)) {
+                        $err[] = $f[1] . ' wajib diisi.';
+                    }
+                    if (mb_strlen($v) > 5000) {
+                        $err[] = $f[1] . ' maksimal 5000 karakter.';
+                    }
+                    if (($f[3] ?? null) && $v !== '' && !in_array($v, $f[3], true)) {
+                        $err[] = $f[1] . ' tidak valid.';
+                    }
+                    if (in_array($f[0], ['jabatan', 'kelompok', 'email'], true) && mb_strlen($v) > 100) {
+                        $err[] = $f[1] . ' maksimal 100 karakter.';
+                    }
+                    if ($f[0] === 'email' && $v !== '' && !filter_var($v, FILTER_VALIDATE_EMAIL)) {
+                        $err[] = 'Format e-mail tidak valid.';
+                    }
+                    if ($f[0] === 'telp' && $v !== '' && !preg_match('/^(\+62|08)\d{8,12}$/D', $v)) {
+                        $err[] = 'Telp/HP harus diawali 08 atau +62, tanpa spasi.';
+                    }
+                    if (in_array($f[0], ['anggota', 'luaran'], true) && count(baris($v)) > 20) {
+                        $err[] = $f[1] . ' maksimal 20 baris.';
+                    }
                 }
-            }
 
-            if (!$err) {
-                finish($id, ($_POST['go'] ?? '') === 'ajukan');
-            }
+                // File diperiksa sebelum data disimpan. Wajib untuk proposal baru, opsional saat mengubah.
+                $adaFile = ($_FILES['f_prop']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
+                if (!$id || $adaFile) {
+                    [$er] = check_upload('f_prop', ['docx']);
+                    if ($er) {
+                        $err[] = 'File proposal: ' . $er;
+                    }
+                }
 
-            http_response_code(422);
-            $old = array_merge($isi, $c);
-            $r = 'gen';
+                if (!$err) {
+                    try {
+                        if ($id) {
+                            update_p($id, $j, $c, $isi);
+                        } else {
+                            $id = create_p($u, $j, $c, $isi);
+                        }
+                        // Satu file keluaran: template terisi + proposal dosen. Tanpa file baru, pakai proposal sebelumnya.
+                        $sumber = $adaFile ? $_FILES['f_prop']['tmp_name'] : berkas_proposal($id);
+                        reg($id, 'PROPOSAL', isi_template(getp($id), $isi, $sumber), 'Proposal_Pengajuan_' . $id . '.docx', 'docx');
+                    } catch (Exception $ex) {
+                        $err[] = $ex->getMessage();
+                    }
+                }
+
+                if (!$err) {
+                    finish($id, ($_POST['go'] ?? '') === 'ajukan');
+                }
+
+                http_response_code(422);
+                $old = array_merge($isi, $c);
+                $r = 'gen';
+            }
         }
 
         if ($a === 'act') {

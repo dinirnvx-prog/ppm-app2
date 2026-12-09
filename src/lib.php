@@ -110,7 +110,7 @@ const FIELDS = [
         ['mitra', 'Mitra penelitian', 1, null, false],
         ['adopsi', 'Potensi adopsi luaran', 2],
         ['luaran', 'Target luaran (satu per baris: nama/jenis, jumlah)', 2],
-        ['anggota', 'Anggota tim (satu per baris: nama, NIP/NPM, bidang/kelas)', 3, null, false],
+        ['anggota', 'Anggota tim', 3, null, false],
     ],
     'PKM' => [
         ['jabatan', 'Jabatan ketua tim', 0],
@@ -121,7 +121,7 @@ const FIELDS = [
         ['mitra', 'Mitra pengabdian', 1, null, false],
         ['adopsi', 'Target adopsi masyarakat', 2],
         ['luaran', 'Target luaran (satu per baris: nama/jenis, jumlah)', 2],
-        ['anggota', 'Anggota tim (satu per baris: nama, NIP/NPM, bidang/kelas)', 3, null, false],
+        ['anggota', 'Anggota tim', 3, null, false],
     ],
 ];
 

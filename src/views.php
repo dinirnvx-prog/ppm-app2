@@ -152,6 +152,39 @@ function fld(string $n, string $l, $v, int $rw = 0, ?array $op = null, string $t
     return $h . '</div>';
 }
 
+/**
+ * Blok masukan "Anggota tim": baris tetap (tanpa JavaScript), nama/NIP-NPM/bidang terpisah —
+ * sesuai kolom tabel "Nama dan Gelar Akademik · NIP/NPM · Bidang Ilmu/Kelas" pada dokumen default.docx.
+ * $v adalah nilai lama berformat "nama, NIP/NPM, bidang" satu per baris (dipecah lagi oleh pecah_anggota()).
+ * $post, bila diberikan (redisplay setelah submit gagal), dipakai apa adanya per kolom supaya isian
+ * yang salah/ditolak validasi (mis. mengandung koma) tidak hilang dan tidak perlu diketik ulang.
+ */
+function fld_anggota(string $v, ?array $post = null): string
+{
+    $rows = $post === null ? array_map('pecah_anggota', baris($v)) : null;
+
+    $h = '<div class="field full anggota"><label>Anggota tim (opsional, maks. ' . ANGGOTA_BARIS . ' orang)</label>'
+        . '<div class="anggota-grid">'
+        . '<div class="anggota-head"><span>Nama (dan gelar)</span><span>NIP/NPM</span><span>Bidang ilmu/kelas</span></div>';
+
+    for ($i = 1; $i <= ANGGOTA_BARIS; $i++) {
+        if ($post !== null) {
+            $nama = (string)($post['an_nama_' . $i] ?? '');
+            $nip = (string)($post['an_nip_' . $i] ?? '');
+            $bidang = (string)($post['an_bidang_' . $i] ?? '');
+        } else {
+            [$nama, $nip, $bidang] = $rows[$i - 1] ?? ['', '', ''];
+        }
+        $h .= '<div class="anggota-baris">'
+            . '<input name="an_nama_' . $i . '" maxlength="150" placeholder="Nama anggota ' . $i . '" value="' . e($nama) . '">'
+            . '<input name="an_nip_' . $i . '" maxlength="30" placeholder="NIP/NPM" value="' . e($nip) . '">'
+            . '<input name="an_bidang_' . $i . '" maxlength="60" placeholder="Bidang/kelas" value="' . e($bidang) . '">'
+            . '</div>';
+    }
+
+    return $h . '</div></div>';
+}
+
 function meta_block(string $j, array $d, int $pid): string
 {
     $p = db();
@@ -224,6 +257,10 @@ function v_gen(array $u, string $j, array $d, array $err, ?array $x): string
         . meta_block($j, $d, $pid);
 
     foreach (FIELDS[$j] as $f) {
+        if ($f[0] === 'anggota') {
+            $h .= fld_anggota($d['anggota'] ?? '', $_SERVER['REQUEST_METHOD'] === 'POST' ? $_POST : null);
+            continue;
+        }
         $h .= fld('f_' . $f[0], $f[1] . (($f[4] ?? true) ? ' *' : ''), $d[$f[0]] ?? '', $f[2], $f[3] ?? null);
     }
 

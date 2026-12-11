@@ -153,21 +153,31 @@ function fld(string $n, string $l, $v, int $rw = 0, ?array $op = null, string $t
 }
 
 /**
- * Blok masukan "Anggota tim": baris tetap (tanpa JavaScript), nama/NIP-NPM/bidang terpisah —
+ * Blok masukan "Anggota tim": satu tabel (tanpa JavaScript), kolom Nama/NIP-NPM/Bidang terpisah —
  * sesuai kolom tabel "Nama dan Gelar Akademik · NIP/NPM · Bidang Ilmu/Kelas" pada dokumen default.docx.
+ * Jumlah baris 1–ANGGOTA_MAKS, diatur lewat tombol "+ Tambah anggota" / "− Kurangi anggota" yang
+ * mem-posting ulang formulir (input tersembunyi "an_n" membawa jumlah baris saat ini).
+ *
  * $v adalah nilai lama berformat "nama, NIP/NPM, bidang" satu per baris (dipecah lagi oleh pecah_anggota()).
- * $post, bila diberikan (redisplay setelah submit gagal), dipakai apa adanya per kolom supaya isian
- * yang salah/ditolak validasi (mis. mengandung koma) tidak hilang dan tidak perlu diketik ulang.
+ * $post, bila diberikan (redisplay setelah submit gagal atau klik tombol tambah/kurangi), dipakai apa
+ * adanya per kolom supaya isian yang salah/ditolak validasi tidak hilang dan tidak perlu diketik ulang.
  */
 function fld_anggota(string $v, ?array $post = null): string
 {
-    $rows = $post === null ? array_map('pecah_anggota', baris($v)) : null;
+    if ($post !== null) {
+        $n = anggota_n($post) + (isset($post['an_tambah']) ? 1 : (isset($post['an_kurang']) ? -1 : 0));
+        $n = max(1, min(ANGGOTA_MAKS, $n));
+        $rows = null;
+    } else {
+        $rows = array_map('pecah_anggota', baris($v));
+        $n = max(1, min(ANGGOTA_MAKS, count($rows) ?: 1));
+    }
 
-    $h = '<div class="field full anggota"><label>Anggota tim (opsional, maks. ' . ANGGOTA_BARIS . ' orang)</label>'
-        . '<div class="anggota-grid">'
-        . '<div class="anggota-head"><span>Nama (dan gelar)</span><span>NIP/NPM</span><span>Bidang ilmu/kelas</span></div>';
+    $h = '<div class="field full anggota"><label>Anggota tim (opsional, maks. ' . ANGGOTA_MAKS . ' orang)</label>'
+        . '<div class="anggota-scroll"><table class="anggota-tbl"><thead><tr>'
+        . '<th>No</th><th>Nama (dan gelar)</th><th>NIP/NPM</th><th>Bidang/Kelas</th></tr></thead><tbody>';
 
-    for ($i = 1; $i <= ANGGOTA_BARIS; $i++) {
+    for ($i = 1; $i <= $n; $i++) {
         if ($post !== null) {
             $nama = (string)($post['an_nama_' . $i] ?? '');
             $nip = (string)($post['an_nip_' . $i] ?? '');
@@ -175,14 +185,27 @@ function fld_anggota(string $v, ?array $post = null): string
         } else {
             [$nama, $nip, $bidang] = $rows[$i - 1] ?? ['', '', ''];
         }
-        $h .= '<div class="anggota-baris">'
-            . '<input name="an_nama_' . $i . '" maxlength="150" placeholder="Nama anggota ' . $i . '" value="' . e($nama) . '">'
-            . '<input name="an_nip_' . $i . '" maxlength="30" placeholder="NIP/NPM" value="' . e($nip) . '">'
-            . '<input name="an_bidang_' . $i . '" maxlength="60" placeholder="Bidang/kelas" value="' . e($bidang) . '">'
-            . '</div>';
+
+        $h .= '<tr><td>' . $i . '.</td>'
+            . '<td><input name="an_nama_' . $i . '" maxlength="150" placeholder="Nama anggota ' . $i . '" value="' . e($nama) . '"></td>'
+            . '<td><input name="an_nip_' . $i . '" maxlength="30" placeholder="NIP/NPM" value="' . e($nip) . '"></td>'
+            . '<td><select name="an_bidang_' . $i . '"><option value="">— pilih —</option>';
+        foreach (BIDANG_ANGGOTA as $o) {
+            $h .= '<option' . ($bidang === $o ? ' selected' : '') . '>' . e($o) . '</option>';
+        }
+        $h .= '</select></td></tr>';
     }
 
-    return $h . '</div></div>';
+    $h .= '</tbody></table></div>'
+        . '<input type="hidden" name="an_n" value="' . $n . '">'
+        . '<div class="row">'
+        . ($n < ANGGOTA_MAKS
+            ? '<button type="submit" name="an_tambah" value="1" class="gray" formnovalidate>+ Tambah anggota</button>'
+            : '<span class="muted">Sudah mencapai batas maksimal ' . ANGGOTA_MAKS . ' anggota.</span>')
+        . ($n > 1 ? '<button type="submit" name="an_kurang" value="1" class="gray" formnovalidate>− Kurangi anggota</button>' : '')
+        . '</div></div>';
+
+    return $h;
 }
 
 function meta_block(string $j, array $d, int $pid): string

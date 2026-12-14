@@ -5,7 +5,7 @@ require __DIR__ . '/../src/views.php';
 
 // Header keamanan browser (ASVS V3.4)
 header_remove('X-Powered-By');
-header("Content-Security-Policy: default-src 'self'; script-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+header("Content-Security-Policy: default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: no-referrer');
 header('Cross-Origin-Opener-Policy: same-origin');
@@ -49,6 +49,8 @@ $err = [];
 $old = [];
 $vErr = '';
 $lerr = '';
+$konf = null;
+$kodePulih = [];
 
 function back(string $to, string $m = '')
 {
@@ -93,10 +95,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $q = $s->fetch();
             }
 
-            if ($q && password_verify($sandi, $q['pass'])) {
+            if ($q && sandi_cocok($sandi, $q['pass'])) {
+                // Hash skema lama ditulis ulang agar sandi panjang tidak terpotong (ASVS V6.2.8)
+                if (sandi_perlu_hash_ulang($sandi, $q['pass'])) {
+                    db()->prepare('UPDATE users SET pass=? WHERE id=?')->execute([sandi_hash($sandi), $q['id']]);
+                }
                 session_regenerate_id(true);
-                $_SESSION['uid'] = (int)$q['id'];
                 unset($_SESSION['t']); // token CSRF baru setelah login
+                // Akun ber-MFA: sandi benar belum cukup, tunggu faktor kedua (ASVS V6.3.3, V6.3.4)
+                if ((int)($q['totp_aktif'] ?? 0) === 1) {
+                    $_SESSION['mfa_uid'] = (int)$q['id'];
+                    $_SESSION['mfa_t'] = time();
+                    $_SESSION['mfa_ganti'] = $sandi === DEMO_PASS;
+                    back('index.php?r=mfa');
+                }
+                $_SESSION['uid'] = (int)$q['id'];
+                // Kata sandi bawaan (akun demo) wajib diganti sebelum aplikasi bisa dipakai (V6.3.2, V6.4.1)
+                if ($sandi === DEMO_PASS) {
+                    $_SESSION['wajib_ganti'] = true;
+                    back('index.php?r=sandi', 'Kata sandi bawaan harus diganti sebelum Anda melanjutkan.');
+                }
                 back('index.php');
             }
 
@@ -109,6 +127,105 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         session_destroy();
         header('Location: index.php');
         exit;
+    } elseif (!$u && $a === 'mfa' && !empty($_SESSION['mfa_uid'])) {
+        // Langkah kedua login: kode TOTP atau kode pemulihan (V6.5.1: sekali pakai, V6.5.5: kedaluwarsa)
+        $r = 'mfa';
+        $kunciMfa = 'mfa:' . (int)$_SESSION['mfa_uid'];
+
+        if (time() - (int)($_SESSION['mfa_t'] ?? 0) > 600) {
+            unset($_SESSION['mfa_uid'], $_SESSION['mfa_t'], $_SESSION['mfa_ganti']);
+            $r = 'home';
+            $lerr = 'Waktu verifikasi habis. Silakan masuk kembali.';
+        } elseif (penuh($kunciMfa, 5, 900)) {
+            http_response_code(429);
+            $lerr = 'Terlalu banyak percobaan. Coba lagi 15 menit lagi.';
+        } else {
+            $s = db()->prepare('SELECT * FROM users WHERE id=?');
+            $s->execute([$_SESSION['mfa_uid']]);
+            $q = $s->fetch();
+            $kode = (string)($_POST['kode'] ?? '');
+            $ok = $q && (int)$q['totp_aktif'] === 1 && strlen($kode) <= 32
+                && (totp_periksa((string)$q['totp_secret'], $kode, (int)$q['id'], (int)$q['totp_last'])
+                    || pulih_pakai((int)$q['id'], $kode));
+
+            if ($ok) {
+                $ganti = !empty($_SESSION['mfa_ganti']);
+                session_regenerate_id(true);
+                $_SESSION = ['uid' => (int)$q['id']];
+                if ($ganti) {
+                    $_SESSION['wajib_ganti'] = true;
+                }
+                back('index.php');
+            }
+
+            catat($kunciMfa);
+            http_response_code(422);
+            $lerr = 'Kode salah atau sudah dipakai.';
+        }
+    } elseif ($u && in_array($a, ['mfa_aktif', 'mfa_pulih_baru'], true) && empty($_SESSION['wajib_ganti'])) {
+        // Pasang MFA / buat ulang kode pemulihan: wajib sandi saat ini + kode TOTP
+        $aktif = (int)$u['totp_aktif'] === 1;
+        $r = 'mfa_atur';
+        if (($a === 'mfa_aktif') === $aktif) {
+            back('index.php?r=mfa_atur');
+        }
+        $rahasia = $aktif ? (string)$u['totp_secret'] : (string)($_SESSION['mfa_rahasia'] ?? '');
+        $kode = (string)($_POST['kode'] ?? '');
+        $kunciGanti = 'ganti:' . $u['id'];
+
+        if (penuh($kunciGanti, 5, 900)) {
+            http_response_code(429);
+            $err[] = 'Terlalu banyak percobaan. Coba lagi 15 menit lagi.';
+        } elseif (strlen((string)($_POST['lama'] ?? '')) > SANDI_MAKS * 4 || !sandi_cocok((string)($_POST['lama'] ?? ''), $u['pass'])) {
+            catat($kunciGanti);
+            http_response_code(422);
+            $err[] = 'Kata sandi saat ini salah.';
+        } elseif ($rahasia === '' || strlen($kode) > 32 || !totp_periksa($rahasia, $kode, (int)$u['id'], (int)$u['totp_last'])) {
+            catat($kunciGanti);
+            http_response_code(422);
+            $err[] = 'Kode verifikasi salah atau sudah dipakai.';
+        } else {
+            if (!$aktif) {
+                db()->prepare('UPDATE users SET totp_secret=?, totp_aktif=1 WHERE id=?')->execute([$rahasia, $u['id']]);
+            }
+            $kodePulih = pulih_buat((int)$u['id']);
+            unset($_SESSION['mfa_rahasia']);
+            session_regenerate_id(true);
+            $u = me();
+        }
+    } elseif ($u && $a === 'ganti_sandi') {
+        // Ganti kata sandi sendiri: wajib sandi lama + sandi baru (ASVS V6.2.2, V6.2.3)
+        $lama = (string)($_POST['lama'] ?? '');
+        $baru = (string)($_POST['baru'] ?? '');
+        $ulang = (string)($_POST['ulang'] ?? '');
+        $kunciGanti = 'ganti:' . $u['id'];
+        $r = 'sandi';
+
+        if (penuh($kunciGanti, 5, 900)) {
+            http_response_code(429);
+            $err[] = 'Terlalu banyak percobaan. Coba lagi 15 menit lagi.';
+        } elseif (strlen($lama) > SANDI_MAKS * 4 || !sandi_cocok($lama, $u['pass'])) {
+            catat($kunciGanti);
+            http_response_code(422);
+            $err[] = 'Kata sandi saat ini salah.';
+        } elseif ($baru !== $ulang) {
+            http_response_code(422);
+            $err[] = 'Konfirmasi kata sandi baru tidak sama.';
+        } elseif (sandi_cocok($baru, $u['pass'])) {
+            http_response_code(422);
+            $err[] = 'Kata sandi baru harus berbeda dari yang sekarang.';
+        } elseif ($err = sandi_validasi($baru, $u)) {
+            http_response_code(422);
+        } else {
+            db()->prepare('UPDATE users SET pass=? WHERE id=?')->execute([sandi_hash($baru), $u['id']]);
+            session_regenerate_id(true);
+            unset($_SESSION['wajib_ganti'], $_SESSION['t']);
+            back('index.php', 'Berhasil: kata sandi diganti.');
+        }
+    } elseif ($u && !empty($_SESSION['wajib_ganti'])) {
+        back('index.php?r=sandi');
+    } elseif ($u && !(int)$u['totp_aktif']) {
+        back('index.php?r=mfa_atur');
     } elseif ($u) {
         // Batas unggahan per pengguna (ASVS V2.4.1) dan pembersihan file sementara
         if (array_filter($_FILES, fn(array $f): bool => $f['error'] !== UPLOAD_ERR_NO_FILE)) {
@@ -298,23 +415,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
-            $m = $m ?: go($id, $ak, $u, (string)($_POST['catatan'] ?? ''));
+            $catatan = (string)($_POST['catatan'] ?? '');
 
-            if (!$m) {
-                back("index.php?r=view&id=$id", 'Berhasil: ' . (ACT[$ak][0] ?? $ak) . '.');
+            // Tindakan tanpa unggahan file: tampilkan dulu halaman "Yakin?" (pemulihan dari salah klik).
+            // Catatan wajib diperiksa lebih dulu supaya pesan salahnya muncul sebelum konfirmasi.
+            if ($boleh && $ak !== 'serahkan' && ($_POST['ya'] ?? '') !== '1') {
+                if (in_array($ak, NEEDNOTE, true) && mb_strlen(trim($catatan)) < 5) {
+                    http_response_code(422);
+                    $vErr = 'Catatan/alasan wajib diisi (min. 5 karakter), karena akan dibaca pemohon.';
+                    $r = 'view';
+                } else {
+                    $r = 'konfirmasi';
+                    $konf = [$ak, $catatan];
+                }
+            } else {
+                $m = $m ?: go($id, $ak, $u, $catatan);
+
+                if (!$m) {
+                    back("index.php?r=view&id=$id", 'Berhasil: ' . (ACT[$ak][0] ?? $ak) . '.');
+                }
+
+                http_response_code($boleh ? 422 : 403);
+                $vErr = $m;
+                $r = 'view';
             }
-
-            http_response_code($boleh ? 422 : 403);
-            $vErr = $m;
-            $r = 'view';
         }
     }
 }
 
 // --- Cek Autentikasi ---
 if (!$u) {
-    layout('Masuk', v_login($lerr), null);
+    layout('Masuk', $r === 'mfa' && !empty($_SESSION['mfa_uid']) ? v_mfa($lerr) : v_login($lerr), null);
     exit;
+}
+
+// Sandi bawaan belum diganti, atau MFA belum dipasang (wajib, V6.3.3): halaman lain ditutup
+if (!empty($_SESSION['wajib_ganti']) && $r !== 'sandi') {
+    back('index.php?r=sandi');
+}
+if (!(int)$u['totp_aktif'] && !in_array($r, ['sandi', 'mfa_atur'], true)) {
+    back('index.php?r=mfa_atur', 'Pasang verifikasi dua langkah (MFA) untuk melanjutkan.');
 }
 
 // --- Unduhan Berkas ---
@@ -339,7 +479,14 @@ if ($r === 'file') {
 $x = $id ? getp($id) : null;
 $editable = $x && owner_ok($u, $x) && in_array($x['status'], ['DRAFT', 'REVISI'], true);
 
-if ($r === 'ajukan' && can_create($u)) {
+if ($r === 'mfa_atur') {
+    if (!(int)$u['totp_aktif'] && empty($_SESSION['mfa_rahasia'])) {
+        $_SESSION['mfa_rahasia'] = totp_rahasia_baru();
+    }
+    layout('Verifikasi dua langkah', v_mfa_atur($u, (string)($_SESSION['mfa_rahasia'] ?? ''), $err, $kodePulih), $u, $flash);
+} elseif ($r === 'sandi') {
+    layout('Ganti kata sandi', v_sandi($err, !empty($_SESSION['wajib_ganti'])), $u, $flash);
+} elseif ($r === 'ajukan' && can_create($u)) {
     layout('Ajukan', v_ajukan($j, $err), $u, $flash);
 } elseif ($r === 'gen' && can_create($u) && (!$id || $editable)) {
     layout('Buat proposal', v_gen($u, $x['jenis'] ?? $j, $old ?: ($x ? xdata($x) : []), $err, $x), $u, $flash);
@@ -357,6 +504,8 @@ if ($r === 'ajukan' && can_create($u)) {
     layout('Ubah', $view, $u, $flash);
 } elseif ($r === 'review' && $editable) {
     layout('Ubah', v_review($x['jenis'], $old ?: xdata($x), $err, null, '', $x), $u, $flash);
+} elseif ($r === 'konfirmasi' && $konf && $x && can_view($u, $x)) {
+    layout('Konfirmasi', v_konfirmasi($x, $konf[0], $konf[1]), $u, $flash);
 } elseif ($r === 'view' && $x && can_view($u, $x)) {
     layout($x['judul'], v_view($u, $x, $vErr), $u, $flash);
 } else {

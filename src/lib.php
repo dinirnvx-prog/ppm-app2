@@ -16,6 +16,8 @@ set_exception_handler(function (Throwable $e): void {
 // --- Konstanta Sistem & Alur Kerja ---
 require __DIR__ . '/dokumen.php';
 require __DIR__ . '/online.php';
+require __DIR__ . '/sandi.php';
+require __DIR__ . '/mfa.php';
 
 const STORAGE = __DIR__ . '/../storage';
 const SLA_HARI = 5;
@@ -98,37 +100,103 @@ const TIPE = [
     'PENGESAHAN'   => 'Dokumen pengajuan (versi terpisah lama)',
 ];
 
-// [kunci, label, baris_textarea(0=input/pilihan), pilihan, wajib?] — mengikuti Lampiran Perdir No. 1/2025
+// [kunci, label, baris_textarea(0=input/pilihan), pilihan, wajib?, petunjuk] — mengikuti Lampiran Perdir No. 1/2025
 const FIELDS = [
     'PENELITIAN' => [
-        ['jabatan', 'Jabatan ketua tim', 0],
-        ['kelompok', 'Kelompok keilmuan', 0],
-        ['telp', 'Telp/HP (08… atau +62…)', 0],
-        ['email', 'E-mail', 0],
-        ['jenis_pen', 'Jenis penelitian', 0, ['Dasar', 'Terapan']],
-        ['cpl', 'CPL program studi terkait', 2],
-        ['mitra', 'Mitra penelitian', 1, null, false],
-        ['adopsi', 'Potensi adopsi luaran', 2],
-        ['luaran', 'Target luaran (satu per baris: nama/jenis, jumlah)', 2],
+        ['jabatan', 'Jabatan ketua tim', 0, null, true, 'Jabatan fungsional Anda saat ini.'],
+        ['kelompok', 'Kelompok keilmuan', 0, null, true, 'Isi sesuai kelompok keilmuan Anda.'],
+        ['telp', 'Telp/HP', 0, null, true, 'Contoh: 081234567890 atau +6281234567890 (tanpa spasi atau tanda hubung).'],
+        ['email', 'E-mail', 0, null, true, 'Contoh: nama@instansi.ac.id'],
+        ['jenis_pen', 'Jenis penelitian', 0, ['Dasar', 'Terapan'], true, 'Dasar: menambah pengetahuan. Terapan: menyelesaikan masalah praktis.'],
+        ['cpl', 'CPL program studi terkait', 2, null, true, 'Tulis CPL yang didukung penelitian ini. Boleh lebih dari satu.'],
+        ['mitra', 'Mitra penelitian', 1, null, false, 'Kosongkan bila tidak ada mitra.'],
+        ['adopsi', 'Potensi adopsi luaran', 2, null, true, 'Siapa yang akan memakai hasilnya, dan untuk apa.'],
+        ['luaran', 'Target luaran', 2, null, true, 'Satu luaran per baris, format: nama/jenis, jumlah. Contoh: Artikel jurnal nasional, 1'],
         ['anggota', 'Anggota tim', 3, null, false],
     ],
     'PKM' => [
-        ['jabatan', 'Jabatan ketua tim', 0],
-        ['kelompok', 'Kelompok keilmuan', 0],
-        ['telp', 'Telp/HP (08… atau +62…)', 0],
-        ['email', 'E-mail', 0],
-        ['cpl', 'CPL program studi terkait', 2],
-        ['mitra', 'Mitra pengabdian', 1, null, false],
-        ['adopsi', 'Target adopsi masyarakat', 2],
-        ['luaran', 'Target luaran (satu per baris: nama/jenis, jumlah)', 2],
+        ['jabatan', 'Jabatan ketua tim', 0, null, true, 'Jabatan fungsional Anda saat ini.'],
+        ['kelompok', 'Kelompok keilmuan', 0, null, true, 'Isi sesuai kelompok keilmuan Anda.'],
+        ['telp', 'Telp/HP', 0, null, true, 'Contoh: 081234567890 atau +6281234567890 (tanpa spasi atau tanda hubung).'],
+        ['email', 'E-mail', 0, null, true, 'Contoh: nama@instansi.ac.id'],
+        ['cpl', 'CPL program studi terkait', 2, null, true, 'Tulis CPL yang didukung kegiatan ini. Boleh lebih dari satu.'],
+        ['mitra', 'Mitra pengabdian', 1, null, false, 'Kosongkan bila tidak ada mitra.'],
+        ['adopsi', 'Target adopsi masyarakat', 2, null, true, 'Siapa yang akan memakai hasilnya, dan untuk apa.'],
+        ['luaran', 'Target luaran', 2, null, true, 'Satu luaran per baris, format: nama/jenis, jumlah. Contoh: Modul pelatihan, 1'],
         ['anggota', 'Anggota tim', 3, null, false],
     ],
+];
+
+// Kolom identitas yang dipakai ulang dari proposal terakhir pemohon (bukan isi proposalnya).
+const FIELD_IDENTITAS = ['jabatan', 'kelompok', 'telp', 'email'];
+
+// Penjelasan bahasa sehari-hari untuk tiap status: [siapa yang memegang, apa yang ditunggu]
+const LANGKAH = [
+    'DRAFT'       => ['Anda (pemohon)', 'Lengkapi isian lalu ajukan ke Kaprodi.'],
+    'DIAJUKAN'    => ['Kaprodi', 'Kaprodi memeriksa kesesuaian tema dan isi proposal.'],
+    'REVISI'      => ['Anda (pemohon)', 'Perbaiki sesuai catatan Kaprodi, lalu ajukan ulang.'],
+    'DISETUJUI'   => ['Anda (pemohon)', 'Unggah proposal bertanda TTE, lalu serahkan ke PPM.'],
+    'DI_PPM'      => ['Pengolah Data PPM', 'PPM memeriksa kelengkapan berkas dan memberi nomor.'],
+    'PPM_TERIMA'  => ['Kepala PPM', 'Menunggu diteruskan ke Direktur.'],
+    'DI_DIREKTUR' => ['Direktur', 'Menunggu keputusan Direktur.'],
+    'KEMBALI_DIR' => ['Direktur / PPM', 'Dikembalikan Direktur. Hubungi PPM untuk tindak lanjut; perbaikan lewat aplikasi belum tersedia.'],
+    'SETUJU_DIR'  => ['Selesai', 'Proposal sudah disetujui Direktur.'],
 ];
 
 // --- Utilitas Umum & Database ---
 function e($s): string
 {
     return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
+}
+
+/** Waktu UTC dari database -> "9 Des 2026, 14.05 WIB". */
+function tgl_wib(?string $utc): string
+{
+    if (!$utc) {
+        return '-';
+    }
+    $bln = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    $t = new DateTime($utc, new DateTimeZone('UTC'));
+    $t->setTimezone(new DateTimeZone('Asia/Jakarta'));
+
+    return $t->format('j') . ' ' . $bln[(int)$t->format('n') - 1] . ' ' . $t->format('Y, H.i') . ' WIB';
+}
+
+/** Tanggal (Y-m-d) -> "Senin, 14 Des 2026". */
+function tgl_hari(string $ymd): string
+{
+    $hari = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+    $bln = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    $t = new DateTime($ymd);
+
+    return $hari[(int)$t->format('N') - 1] . ', ' . $t->format('j') . ' ' . $bln[(int)$t->format('n') - 1] . ' ' . $t->format('Y');
+}
+
+/** Identitas ketua dari proposal terakhir pemohon (untuk diisikan otomatis). [data, tanggal] atau [[], null]. */
+function identitas_terakhir(int $uid): array
+{
+    $s = db()->prepare('SELECT isi,created_at FROM proposal WHERE pemohon_id=? AND isi IS NOT NULL ORDER BY id DESC LIMIT 1');
+    $s->execute([$uid]);
+    $r = $s->fetch();
+    $d = $r ? (json_decode((string)$r['isi'], true) ?: []) : [];
+    $out = [];
+    foreach (FIELD_IDENTITAS as $k) {
+        if (!empty($d[$k])) {
+            $out[$k] = (string)$d[$k];
+        }
+    }
+
+    return $out ? [$out, $r['created_at']] : [[], null];
+}
+
+/** Catatan terakhir dari reviewer/PPM/Direktur bila proposal sedang dikembalikan. [nama, aksi, catatan, waktu] atau null. */
+function catatan_kembali(int $pid): ?array
+{
+    $s = db()->prepare("SELECT r.aksi,r.catatan,r.created_at,u.nama FROM riwayat r JOIN users u ON u.id=r.aktor_id WHERE r.proposal_id=? AND r.aksi IN('kembalikan','kurang','tolak') ORDER BY r.id DESC LIMIT 1");
+    $s->execute([$pid]);
+    $r = $s->fetch();
+
+    return $r ?: null;
 }
 
 function db(): PDO
@@ -155,6 +223,12 @@ function db(): PDO
 
     if ($new) {
         install($p);
+    } elseif (!in_array('totp_aktif', array_column($p->query('PRAGMA table_info(users)')->fetchAll(), 'name'), true)) {
+        // Database lama: tambahkan kolom & tabel MFA
+        $p->exec('ALTER TABLE users ADD COLUMN totp_secret TEXT');
+        $p->exec('ALTER TABLE users ADD COLUMN totp_aktif INTEGER NOT NULL DEFAULT 0');
+        $p->exec('ALTER TABLE users ADD COLUMN totp_last INTEGER NOT NULL DEFAULT 0');
+        $p->exec('CREATE TABLE IF NOT EXISTS mfa_pulih(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), kode_hash TEXT NOT NULL, dipakai INTEGER NOT NULL DEFAULT 0)');
     }
 
     return $p;
@@ -241,7 +315,7 @@ SQL);
         $U[] = [$r . '_dosen', 'dosen', 1];
     }
 
-    $h = password_hash(DEMO_PASS, PASSWORD_DEFAULT);
+    $h = sandi_hash(DEMO_PASS);
     $s = $p->prepare('INSERT INTO users(username,nama,nip,role,prodi_id,pass) VALUES(?,?,?,?,?,?)');
 
     foreach ($U as $i => [$n, $r, $pr]) {
@@ -274,7 +348,9 @@ function csrf_check(): void
 {
     if (!hash_equals(csrf(), (string)($_POST['t'] ?? ''))) {
         http_response_code(400);
-        exit('Token tidak valid');
+        $u = me();
+        layout('Halaman kedaluwarsa', v_sesi_habis($u === null), $u);
+        exit;
     }
 }
 

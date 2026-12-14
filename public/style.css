@@ -7,7 +7,7 @@
     --card: #fff;
     --line: #eadfce;
     --ink: #2e2118;
-    --muted: #7a6a5c;
+    --muted: #6a5849;
     --pale: #f1e6d4;
 }
 
@@ -20,7 +20,7 @@ body {
     margin: 0;
     background: var(--bg);
     color: var(--ink);
-    font: 14px "Segoe UI", Arial, sans-serif;
+    font: 15px/1.5 "Segoe UI", Arial, sans-serif;
 }
 
 a {
@@ -33,7 +33,7 @@ h2, h3, h4 {
 
 .muted {
     color: var(--muted);
-    font-size: 12px;
+    font-size: 13px;
     line-height: 1.5;
 }
 
@@ -212,7 +212,8 @@ input:focus, select:focus, textarea:focus {
 
 button, .btn {
     border: 0;
-    padding: 10px 16px;
+    min-height: 44px;
+    padding: 11px 16px;
     background: var(--accent);
     color: #fff;
     font-weight: bold;
@@ -258,7 +259,7 @@ button:hover, .btn:hover {
 }
 
 .field label {
-    font-size: 12px;
+    font-size: 13px;
     font-weight: bold;
     color: #5b3a2c;
 }
@@ -304,7 +305,7 @@ th, td {
 }
 
 th {
-    font-size: 10px;
+    font-size: 12px;
     color: var(--muted);
     text-transform: uppercase;
     letter-spacing: .04em;
@@ -316,7 +317,7 @@ th {
     border-radius: 20px;
     background: #fdf1dc;
     color: #7a4a10;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: bold;
 }
 
@@ -341,7 +342,7 @@ th {
     border-radius: 12px;
     background: #f6ecdc;
     color: #5b3a2c;
-    font-size: 12px;
+    font-size: 13px;
     line-height: 1.5;
     margin: 12px 0;
 }
@@ -359,13 +360,15 @@ th {
 .progress {
     display: flex;
     margin: 18px 0 10px;
+    padding: 0;
+    list-style: none;
 }
 
 .step {
     flex: 1;
     position: relative;
     text-align: center;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--muted);
 }
 
@@ -581,3 +584,381 @@ body.auth main {
     width: 100%;
     margin-top: 4px;
 }
+
+/* ===== Perbaikan berdasar analisis IMK (HMW, POV, persona) ===== */
+
+/* Aksesibilitas: lompat ke isi, teks khusus pembaca layar, fokus terlihat jelas */
+.skip {
+    position: absolute;
+    left: -9999px;
+    top: 8px;
+    background: #fff;
+    color: var(--ink);
+    padding: 10px 14px;
+    border-radius: 8px;
+    z-index: 10;
+}
+
+.skip:focus {
+    left: 8px;
+}
+
+.sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+a:focus-visible, button:focus-visible, .btn:focus-visible, summary:focus-visible {
+    outline: 3px solid #1d5fa8;
+    outline-offset: 2px;
+}
+
+input:user-invalid, textarea:user-invalid, select:user-invalid {
+    border-color: #b3382c;
+}
+
+/* Pesan: sukses (hijau), butuh tindakan (kuning) */
+.notice.oke {
+    background: #e6f1e3;
+    color: #244d20;
+    border-left: 5px solid #3d8a35;
+}
+
+.notice.warn {
+    border-left: 5px solid #d99a52;
+}
+
+.notice.err {
+    border-left: 5px solid #b3382c;
+}
+
+.notice ul {
+    margin: 6px 0 0;
+    padding-left: 20px;
+}
+
+.aksi-bar {
+    background: #fff4dc;
+    border-left: 5px solid var(--hi);
+    font-size: 14px;
+}
+
+.aksi-bar ul {
+    margin: 8px 0;
+}
+
+.stat-link {
+    text-decoration: none;
+    display: block;
+}
+
+.stat-link:hover {
+    border-color: var(--hi);
+}
+
+.stat-link b {
+    color: var(--accent);
+}
+
+/* Badge status: tidak hanya warna, ada simbol */
+.st.ok::before {
+    content: "\2713";
+}
+
+.st.no::before {
+    content: "\21A9";
+}
+
+.st.tel {
+    background: #b3382c;
+    color: #fff;
+}
+
+.st.tel::before {
+    content: "!";
+}
+
+.st.aksi {
+    background: var(--accent);
+    color: #fff;
+}
+
+/* Formulir: bagian bernomor, petunjuk di bawah isian, tanda wajib/opsional */
+.form {
+    gap: 16px 14px;
+}
+
+.field.half {
+    grid-column: span 1;
+}
+
+.field.full {
+    grid-column: 1 / -1;
+}
+
+.bagian {
+    margin-top: 10px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+}
+
+.bagian h4 {
+    margin: 0;
+    font-size: 16px;
+}
+
+.bagian .no {
+    display: inline-block;
+    width: 26px;
+    height: 26px;
+    line-height: 26px;
+    text-align: center;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    font-size: 13px;
+    margin-right: 6px;
+}
+
+.bagian p {
+    margin: 4px 0 0;
+}
+
+.hint {
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 1.4;
+}
+
+.hint-warn {
+    color: #8f2a1f;
+    font-weight: bold;
+}
+
+.wajib {
+    color: #b3382c;
+    font-weight: bold;
+}
+
+.opsional {
+    color: var(--muted);
+    font-weight: normal;
+}
+
+.form > .muted.full {
+    margin: 0;
+}
+
+.toggle-jenis {
+    margin-bottom: 8px;
+}
+
+/* Detail proposal: data ringkas, posisi, catatan, ringkasan isi */
+.meta {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px 18px;
+    margin: 10px 0 14px;
+}
+
+.meta div {
+    background: #fbf7f0;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 8px 12px;
+}
+
+.meta dt {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: var(--muted);
+}
+
+.meta dd {
+    margin: 2px 0 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.posisi {
+    background: #fff9ee;
+    border: 1px solid var(--hi);
+    border-radius: 14px;
+    padding: 14px 16px;
+    margin: 12px 0;
+}
+
+.posisi p {
+    margin: 8px 0 0;
+}
+
+.catatan-box {
+    padding: 14px 16px;
+}
+
+blockquote.cat {
+    margin: 8px 0 0;
+    padding: 8px 12px;
+    background: rgba(255, 255, 255, .75);
+    border-left: 4px solid var(--hi);
+    border-radius: 0 8px 8px 0;
+    color: var(--ink);
+    font-size: 14px;
+}
+
+.hist blockquote.cat {
+    font-size: 13px;
+}
+
+.isi {
+    display: grid;
+    grid-template-columns: 190px 1fr;
+    gap: 0;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+.isi dt, .isi dd {
+    margin: 0;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--line);
+}
+
+.isi dt {
+    background: #fbf7f0;
+    font-weight: 600;
+    color: #5b3a2c;
+}
+
+.isi dd ul {
+    margin: 0;
+    padding-left: 18px;
+}
+
+.isi dt:last-of-type, .isi dd:last-of-type {
+    border-bottom: 0;
+}
+
+.isi .anggota-tbl {
+    min-width: 0;
+}
+
+.login-bantuan {
+    text-align: center;
+    margin: 14px 0 0;
+}
+
+.cari-form {
+    margin-top: 0;
+    align-items: center;
+}
+
+/* Ponsel: tabel jadi kartu bertumpuk, tanpa gulir samping */
+@media (max-width: 820px) {
+    .daftar thead, .berkas thead {
+        display: none;
+    }
+
+    .daftar tr, .berkas tr {
+        display: block;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 6px 10px;
+        margin-bottom: 10px;
+    }
+
+    .daftar td, .berkas td {
+        display: block;
+        border: 0;
+        padding: 6px 2px;
+    }
+
+    .daftar td::before, .berkas td::before {
+        content: attr(data-label);
+        display: block;
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: .04em;
+        color: var(--muted);
+    }
+
+    .isi {
+        grid-template-columns: 1fr;
+    }
+
+    .isi dt {
+        border-bottom: 0;
+        padding-bottom: 2px;
+    }
+
+    .progress {
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .step {
+        text-align: left;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .step:before {
+        margin: 0;
+    }
+
+    .step:after {
+        display: none;
+    }
+
+    .field.half {
+        grid-column: auto;
+    }
+}
+
+.stat-link {
+    color: var(--muted);
+}
+
+.st.ok::before, .st.no::before, .st.tel::before {
+    margin-right: 5px;
+}
+
+.isi .anggota-tbl td:first-child {
+    width: auto;
+    color: inherit;
+}
+
+.isi .anggota-tbl td, .isi .anggota-tbl th {
+    padding: 6px 8px;
+}
+
+@media (max-width: 820px) {
+    .pilih-status, .cari {
+        width: 100%;
+        max-width: none;
+    }
+}
+
+/* Kotak centang "Tampilkan kata sandi" */
+label.cek {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 10px 0;
+    font-weight: 400;
+}
+
+label.cek input {
+    width: auto;
+}
+
+.kode-pulih { columns: 2; list-style: none; padding: 0; font-size: 1.1rem; }
+.kode-pulih li { margin: 6px 0; }
+code.kunci { word-break: break-all; }

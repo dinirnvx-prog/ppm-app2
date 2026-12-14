@@ -34,8 +34,19 @@ function pecah_anggota(string $b): array
     return [implode(', ', $p), $nip, $bidang];
 }
 
-// Jumlah baris isian Anggota tim di formulir (tanpa JavaScript, baris tetap banyaknya; kosong diabaikan)
-const ANGGOTA_BARIS = 8;
+// Batas maksimal anggota tim yang bisa ditambahkan lewat formulir (tanpa JavaScript: jumlah
+// baris yang ditampilkan diatur lewat tombol "+ Tambah anggota" / "− Kurangi anggota", lihat
+// fld_anggota() di views.php, dan dibawa bolak-balik lewat input tersembunyi "an_n").
+const ANGGOTA_MAKS = 5;
+
+// Pilihan Bidang/Kelas anggota tim (dropdown, bukan isian bebas).
+const BIDANG_ANGGOTA = ['RPL', 'RPK', 'RKS'];
+
+/** Jumlah baris Anggota tim yang sedang ditampilkan/diposkan, dibatasi 1..ANGGOTA_MAKS. */
+function anggota_n(array $post): int
+{
+    return max(1, min(ANGGOTA_MAKS, (int)($post['an_n'] ?? 1)));
+}
 
 /**
  * Gabungkan isian per-kolom (nama/NIP-NPM/bidang) dari formulir "Anggota tim" menjadi format
@@ -46,8 +57,9 @@ function anggota_dari_post(array $post): array
 {
     $baris = [];
     $err = [];
+    $n = anggota_n($post);
 
-    for ($i = 1; $i <= ANGGOTA_BARIS; $i++) {
+    for ($i = 1; $i <= $n; $i++) {
         $nama = trim((string)($post['an_nama_' . $i] ?? ''));
         $nip = trim((string)($post['an_nip_' . $i] ?? ''));
         $bidang = trim((string)($post['an_bidang_' . $i] ?? ''));
@@ -59,11 +71,15 @@ function anggota_dari_post(array $post): array
             $err[] = 'Anggota tim baris ' . $i . ': nama wajib diisi bila NIP/NPM atau bidang/kelas diisi.';
             continue;
         }
-        if (str_contains($nama, ',') || str_contains($nip, ',') || str_contains($bidang, ',')) {
-            $err[] = 'Anggota tim baris ' . $i . ': nama, NIP/NPM, dan bidang/kelas tidak boleh mengandung tanda koma.';
+        if ($bidang !== '' && !in_array($bidang, BIDANG_ANGGOTA, true)) {
+            $err[] = 'Anggota tim baris ' . $i . ': bidang/kelas tidak valid.';
             continue;
         }
-        if (mb_strlen($nama) > 150 || mb_strlen($nip) > 30 || mb_strlen($bidang) > 60) {
+        if (str_contains($nama, ',') || str_contains($nip, ',')) {
+            $err[] = 'Anggota tim baris ' . $i . ': nama dan NIP/NPM tidak boleh mengandung tanda koma.';
+            continue;
+        }
+        if (mb_strlen($nama) > 150 || mb_strlen($nip) > 30) {
             $err[] = 'Anggota tim baris ' . $i . ': isian terlalu panjang.';
             continue;
         }
